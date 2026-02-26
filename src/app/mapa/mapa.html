@@ -1,0 +1,285 @@
+<!--
+Contenedor principal del visor GIS
+relative  -> permite posicionar elementos hijos con absolute
+h-screen  -> ocupa toda la altura de la pantalla
+overflow-hidden -> evita scroll externo
+bg-slate-100 -> color de fondo base
+-->
+<div class="relative h-screen w-full overflow-hidden bg-slate-100">
+
+  <!-- ================= MAPA ================= -->
+
+  <!--
+  Contenedor donde Leaflet/OpenLayers renderiza el mapa.
+  absolute + inset-0 -> ocupa todo el contenedor padre
+  z-0 -> capa más baja (todo el UI queda encima)
+  -->
+  <div id="map" class="absolute inset-0 z-0" #mapContainer></div>
+
+
+  <!-- ================= HEADER / TOOLBAR ================= -->
+
+  <!--
+  Barra superior flotante
+  z-50 -> siempre encima del mapa y paneles
+  -->
+  <header class="absolute top-0 left-0 right-0 z-50 p-2 md:p-4">
+    <div class="mx-auto max-w-7xl">
+
+      <!-- Toolbar PrimeNG -->
+      <p-toolbar class="backdrop-blur-md bg-white/70 border border-white/20 shadow-xl rounded-2xl px-3 py-2">
+
+        <!-- LADO IZQUIERDO -->
+        <div class="p-toolbar-group-start gap-2">
+
+          <!--
+          Botón hamburguesa
+          md:hidden -> solo visible en móviles
+          Abre el drawer lateral
+          -->
+          <p-button
+            icon="pi pi-bars"
+            [text]="true"
+            severity="secondary"
+            class="md:hidden"
+            (onClick)="drawerVisible = true" />
+
+          <!-- Logo del Geoportal -->
+          <div class="flex items-center gap-2">
+            <div class="bg-primary-600 p-2 rounded-xl">
+              <i class="pi pi-map text-white text-lg"></i>
+            </div>
+
+            <!-- Nombre sistema -->
+            <span class="text-lg font-black tracking-tighter uppercase">
+              Geo<span class="text-primary-600 font-light">Visor</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- LADO DERECHO -->
+        <div class="p-toolbar-group-end gap-2">
+
+          <!-- Botón usuario -->
+          <p-button icon="pi pi-user"
+                    [rounded]="true"
+                    severity="primary"
+                    class="h-9 w-9" />
+        </div>
+
+      </p-toolbar>
+    </div>
+  </header>
+
+
+  <!-- ================= PANEL LATERAL (DESKTOP) ================= -->
+
+  <!--
+  Panel flotante visible solo en desktop
+  hidden md:block -> oculto en móvil
+  -->
+  <aside class="absolute z-40 top-24 left-6 w-80 lg:w-96 hidden md:block">
+
+    <!-- Card PrimeNG -->
+    <p-card styleClass="shadow-2xl border-none backdrop-blur-lg bg-white/90 rounded-2xl overflow-hidden">
+
+      <!--
+      Reutiliza el template menuContent
+      (evita duplicar código entre desktop y mobile)
+      -->
+      <ng-container *ngTemplateOutlet="menuContent"></ng-container>
+
+    </p-card>
+  </aside>
+
+
+  <!-- ================= DRAWER MOBILE ================= -->
+
+  <!--
+  Menú lateral para móviles
+  Two-way binding con drawerVisible
+  -->
+  <p-drawer
+      [(visible)]="drawerVisible"
+      header="Menú de Capas"
+      [style]="{ width: '85vw', 'max-width': '350px' }">
+
+    <ng-container *ngTemplateOutlet="menuContent"></ng-container>
+
+  </p-drawer>
+
+
+  <!-- ================= TEMPLATE REUTILIZABLE MENU ================= -->
+
+  <ng-template #menuContent>
+
+    <div class="p-4">
+
+      <!-- Tabs PrimeNG -->
+      <p-tabs [(value)]="activeTab">
+
+        <!-- Selector de pestañas -->
+        <p-tablist class="bg-transparent border-b border-slate-100">
+
+          <p-tab value="capas" class="flex-1 font-bold text-sm">
+            Capas
+          </p-tab>
+
+          <p-tab value="tools" class="flex-1 font-bold text-sm">
+            Herramientas
+          </p-tab>
+
+        </p-tablist>
+      </p-tabs>
+
+
+      <!-- CONTENIDO SCROLLEABLE -->
+      <div class="py-4 max-h-[60vh] overflow-y-auto">
+
+        <!-- ===== TAB CAPAS GIS ===== -->
+        <div *ngIf="activeTab === 'capas'">
+
+          <!--
+          Árbol de capas GIS
+          selectionMode="checkbox" -> activar/desactivar capas
+          capasGis -> estructura jerárquica
+          selectedCapas -> capas activas
+          -->
+          <p-tree
+              [value]="capasGis"
+              selectionMode="checkbox"
+              [(selection)]="selectedCapas"
+              styleClass="w-full border-none bg-transparent p-0 text-sm">
+          </p-tree>
+
+        </div>
+
+
+        <!-- ===== TAB HERRAMIENTAS ===== -->
+        <div *ngIf="activeTab === 'tools'" class="grid grid-cols-2 gap-2">
+
+          <!-- Herramienta medir -->
+          <p-button label="Medir"
+                    icon="pi pi-pencil"
+                    [outlined]="true"
+                    styleClass="w-full text-xs" />
+
+          <!-- Exportar PDF -->
+          <p-button label="PDF"
+                    icon="pi pi-file-pdf"
+                    [outlined]="true"
+                    styleClass="w-full text-xs" />
+
+        </div>
+
+      </div>
+    </div>
+  </ng-template>
+
+
+  <!-- ================= SELECTOR BASEMAPS ================= -->
+
+  <!--
+  Miniaturas de mapas base (OSM, Satélite, etc.)
+  -->
+  <div class="absolute bottom-6 left-4 md:bottom-10 md:left-6 z-40">
+
+    <div class="flex gap-3 p-2 bg-white/30 backdrop-blur-md rounded-2xl border border-white/40 shadow-2xl">
+
+      <!-- Nuevo @for Angular -->
+      @for (m of baseMaps; track m.id) {
+
+        <!-- Click cambia el mapa base -->
+        <div (click)="changeBaseMap(m)"
+             class="relative group cursor-pointer transition-all duration-300"
+             [pTooltip]="m.name"
+             tooltipPosition="top">
+
+          <!-- Miniatura -->
+          <div
+            class="h-14 w-14 md:h-16 md:w-16 rounded-xl border-2 overflow-hidden transition-all shadow-lg group-hover:-translate-y-2"
+            [ngClass]="selectedBaseMapId === m.id
+              ? 'border-primary-500 ring-4 ring-primary-500/20'
+              : 'border-white'">
+
+            <!-- Imagen preview -->
+            <img [src]="m.img" class="w-full h-full object-cover">
+
+            <!-- Indicador seleccionado -->
+            <div *ngIf="selectedBaseMapId === m.id"
+                 class="absolute inset-0 bg-primary-500/20 flex items-center justify-center">
+              <i class="pi pi-check text-white bg-primary-500 rounded-full p-1 text-[8px]"></i>
+            </div>
+
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+
+
+  <!-- ================= CONTROLES MAPA ================= -->
+
+  <div class="absolute right-4 bottom-10 md:right-6 md:bottom-12 z-40 flex flex-col gap-3">
+
+    <!-- Zoom personalizado -->
+    <div class="flex flex-col bg-white/90 backdrop-blur-md p-1 rounded-xl shadow-2xl border border-white">
+
+      <!-- Zoom + -->
+      <p-button icon="pi pi-plus"
+                [text]="true"
+                (onClick)="zoomIn()"
+                class="h-10 w-10 md:h-11 md:w-11" />
+
+      <div class="h-[1px] bg-slate-100 mx-2"></div>
+
+      <!-- Zoom - -->
+      <p-button icon="pi pi-minus"
+                [text]="true"
+                (onClick)="zoomOut()"
+                class="h-10 w-10 md:h-11 md:w-11" />
+
+    </div>
+
+    <!-- Geolocalización -->
+    <p-button icon="pi pi-compass"
+              [rounded]="true"
+              severity="primary"
+              (onClick)="locateMe()"
+              class="shadow-xl h-10 w-10 md:h-12 md:w-12" />
+
+  </div>
+
+
+  <!-- ================= FOOTER COORDENADAS ================= -->
+
+  <!--
+  Panel inferior que muestra coordenadas del cursor
+  coordenadas() -> signal o observable reactivo
+  -->
+  <footer class="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 hidden md:block">
+
+    <div class="bg-slate-900/80 backdrop-blur-md text-white px-5 py-2 rounded-full text-[10px] font-mono border border-white/10 shadow-2xl flex gap-4">
+
+      <!-- Sistema de referencia -->
+      <span class="text-primary-400 font-bold uppercase">
+        WGS84
+      </span>
+
+      <!-- Coordenadas -->
+      <div class="flex gap-3 border-l border-white/20 pl-4">
+        <span>
+          LAT:
+          <span class="text-emerald-400">{{ coordenadas().lat }}</span>
+        </span>
+
+        <span>
+          LON:
+          <span class="text-emerald-400">{{ coordenadas().lng }}</span>
+        </span>
+      </div>
+
+    </div>
+  </footer>
+
+</div>
